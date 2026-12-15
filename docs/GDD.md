@@ -47,9 +47,8 @@ As habilidades podem funcionar simultaneamente se coletadas dentro de suas dura�
 
 ## Futuro e monetização
 
-- Venda de NFTs exclusivos com upgrades e habilidades especiais.
-- Recompensas mensais para os 10 melhores do ranking via NFTs.
-- Royalties sobre a revenda de NFTs entre jogadores.
+- A venda de NFTs, as recompensas em NFTs para o ranking e os royalties de revenda, previstos no design original, foram **descartados** pelo autor.
+- Outras formas de monetização (como anúncios ou compras dentro do app) ainda não foram decididas.
 
 ---
 
@@ -69,7 +68,7 @@ As habilidades podem funcionar simultaneamente se coletadas dentro de suas dura�
 | Mensagens de voz da base | Parcial | Texto na tela e síntese de voz do navegador, sem áudio gravado |
 | Ranking online | Pendente | Há só um recorde local no navegador |
 | Android, iOS e Steam | Pendente | Hoje roda no navegador, inclusive no celular |
-| NFTs e monetização | Pendente | Decisão do autor |
+| NFTs | Descartado | Decisão do autor (dez/2026) |
 
 ### Adições do protótipo que não estavam no design original
 

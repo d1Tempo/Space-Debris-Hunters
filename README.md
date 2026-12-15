@@ -49,6 +49,11 @@ CONTRIBUTING.md             # como contribuir
 
 Leia o [CONTRIBUTING.md](CONTRIBUTING.md). Um bom começo é abrir o [ROADMAP](docs/ROADMAP.md), escolher um item e comentar numa issue antes de começar.
 
+## Créditos
+
+- **Ideia e game design:** Frederick Montero ([@d1Tempo](https://github.com/d1Tempo))
+- **Programação:** Claude (Anthropic)
+
 ## Licença
 
 Ainda não definida pelo autor. Até que um arquivo `LICENSE` seja adicionado, todos os direitos permanecem com o autor do projeto.

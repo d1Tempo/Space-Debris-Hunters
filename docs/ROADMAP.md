@@ -36,6 +36,6 @@ Lista de ideias e próximos passos. Cada item pode virar uma issue. Os marcados 
 - [ ] **(bom começo)** Modo de alto contraste ou para daltônicos.
 - [ ] **(bom começo)** Opção para reduzir o tremor de tela e controles remapeáveis.
 
-## Monetização e NFTs
+## Monetização
 
-O design original prevê NFTs (upgrades e habilidades exclusivas, recompensas mensais para o top 10 e royalties de revenda). Esse tema envolve decisões do autor sobre negócio, custos e legislação. **Não implemente sem combinar antes numa issue.**
+Os NFTs previstos no design original foram **descartados** pelo autor e não fazem parte do projeto. Outras formas de monetização (anúncios, compras dentro do app) ainda não foram decididas: converse numa issue antes de propor qualquer coisa nessa área.

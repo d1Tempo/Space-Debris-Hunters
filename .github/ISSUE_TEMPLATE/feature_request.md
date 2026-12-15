@@ -12,4 +12,4 @@ labels: enhancement
 
 **Você pretende implementar?** Sim / Não / Preciso de ajuda
 
-**Observação:** monetização e NFTs são decisão do autor. Converse antes de propor mudanças nessa área.
+**Observação:** monetização é decisão do autor, e os NFTs foram descartados. Converse antes de propor mudanças nessa área.

@@ -26,7 +26,7 @@ python3 -m http.server 8000
 - **Mouse, teclado e toque:** qualquer função nova precisa funcionar nos três.
 - **Textos do jogo em português.** Código e comentários podem ser em português ou inglês, mas mantenha o padrão do arquivo.
 - **Balanceamento:** ao mudar um número, informe o valor antes e depois e o motivo. As constantes estão listadas em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-- **Monetização e NFTs** aparecem no design original, mas são decisão do autor. Não implemente sem combinar antes numa issue.
+- **Monetização:** os NFTs do design original foram descartados. Outras formas (anúncios, compras no app) ainda não foram decididas; combine antes numa issue.
 
 ## Teste manual antes de enviar
 
