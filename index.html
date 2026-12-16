@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@500;600&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
 <style>
 :root{
-  /* Layout: tela cheia de jogo sobre um radar neon. HUD flutuante no topo, upgrades e ferramentas embaixo à esquerda, habilidades embaixo à direita. Menu com sol listrado e grade em perspectiva. */
+  /* Layout: tela cheia de jogo sobre um radar neon. HUD flutuante no topo, upgrades e ferramentas embaixo à esquerda, habilidades embaixo à direita. Menu e fim de jogo sobre um fundo espacial animado (céu roxo, sol e planetas). */
   --bg:#05070d; --ink:#e6ecf7; --muted:#8793ab; --line:#1c2740; --panel:rgba(7,11,21,.80);
   --cyan:#5ee1ff; --amber:#ffb23e; --red:#ff5d73; --violet:#a191ff; --rock:#93a2bd; --pink:#ff4fd8;
   --display:'Chakra Petch','Trebuchet MS',system-ui,sans-serif;
@@ -347,13 +347,12 @@ const keys = new Set();
 const stars = Array.from({ length: 110 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random(), p: Math.random() * TAU, t: Math.random() < .78 ? 0 : (Math.random() < .5 ? 1 : 2) }));
 const STAR_COL = ['#cfe0ff', '#8feaff', '#ffa6ec'];
 
-function newGame(demo) {
-  G = { demo: !!demo, t: 0, score: 0, lives: 3, angle: -Math.PI / 2, aim: -Math.PI / 2, inv: 0, shake: 0, flash: 0,
+function newGame() {
+  G = { t: 0, score: 0, lives: 3, angle: -Math.PI / 2, aim: -Math.PI / 2, inv: 0, shake: 0, flash: 0,
     fireCd: 0, energy: 100, repair: 0, tractorOn: false, tractorLock: false, fieldT: 0, fieldCd: 0, offT: 0,
     up: { shield: 0, mg: false, pierce: 0, shotgun: 0, sat: 0 }, satA: 0,
     ast: [], frag: [], deb: [], bul: [], pir: [], par: [], pop: [], rings: [], bh: null,
     nextAst: .3, nextDeb: 4, nextPir: 24, nextBh: 40, pirWarn: false, hints: {}, lastMile: 0, recMsg: false };
-  if (demo) for (let i = 0; i < 4; i++) { const a = spawnAst(); const t = rnd(1, 4); a.x += a.vx * t; a.y += a.vy * t; }
 }
 
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; };
@@ -393,7 +392,7 @@ function spawnDeb() {
   const p = edgePoint(30 * S);
   const a = Math.atan2(cy + rnd(-.25, .25) * H - p.y, cx + rnd(-.25, .25) * W - p.x), s = rnd(25, 50) * S;
   G.deb.push({ k: 'deb', x: p.x, y: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: 11 * S, rot: rnd(0, TAU), vr: rnd(-1, 1), dead: false });
-  if (!G.hints.deb && !G.demo) { G.hints.deb = true; say(touchUI ? 'Escombros à vista. Segure o botão do raio trator para recolher.' : 'Escombros à vista. Segure o botão direito ou Espaço para recolher.'); }
+  if (!G.hints.deb) { G.hints.deb = true; say(touchUI ? 'Escombros à vista. Segure o botão do raio trator para recolher.' : 'Escombros à vista. Segure o botão direito ou Espaço para recolher.'); }
 }
 function spawnPirate() {
   const side = Math.random() < .5 ? -1 : 1;
@@ -437,7 +436,6 @@ function boom(x, y, r, color, n) {
 function addScore(n, x, y, color) {
   G.score += n;
   G.pop.push({ x, y, txt: '+' + n, t: .8, c: color || C.ink });
-  if (G.demo) return;
   const m = Math.floor(G.score / 100);
   if (m > G.lastMile) { G.lastMile = m; say('Impressionante! ' + (m * 100) + ' pontos!'); }
   if (!G.recMsg && best > 0 && G.score > best) { G.recMsg = true; say('Novo recorde pessoal!'); }
@@ -466,7 +464,6 @@ function giveUpgrade() {
 function collect(d) {
   d.dead = true; addScore(1, d.x, d.y, C.amber); giveUpgrade(); sfx('pickup');
   boom(d.x, d.y, d.r, C.amber, 10);
-  if (G.demo) return;
   G.repair++;
   if (G.repair >= 5) {
     G.repair = 0;
@@ -479,14 +476,14 @@ function collect(d) {
   }
 }
 function hurt() {
-  if (G.demo || G.inv > 0) return;
+  if (G.inv > 0) return;
   G.lives--; G.inv = 1.6; G.shake = 16; G.flash = .35; sfx('hurt');
   if (G.up.mg) { G.up.mg = false; G.pop.push({ x: cx, y: cy - SHIP * 3.4, txt: 'Metralhadora perdida', t: 1.4, c: C.red }); }
   if (G.lives <= 0) { gameOver(); return; }
   if (G.lives === 1) say('Casco crítico! Cuidado!', 'warn');
 }
 function activateField() {
-  if (mode !== 'play' || G.demo || G.offT > 0 || G.fieldCd > 0) return;
+  if (mode !== 'play' || G.offT > 0 || G.fieldCd > 0) return;
   G.fieldT = 3; G.fieldCd = 30; sfx('field');
 }
 
@@ -519,32 +516,20 @@ function shoot() {
 }
 
 function update(dt) {
-  const demo = G.demo;
   G.t += dt;
 
   /* mira */
-  let fireWant = false;
-  if (demo) {
-    let near = null, nd = 1e9;
-    for (const arr of [G.ast, G.frag]) for (const o of arr) {
-      if (o.dead) continue;
-      const d = Math.hypot(o.x - cx, o.y - cy);
-      if (d < nd && d < Math.min(W, H) * .55) { nd = d; near = o; }
-    }
-    if (near) { G.aim = Math.atan2(near.y - cy, near.x - cx); fireWant = Math.abs(angDiff(G.aim, G.angle)) < .25; }
-  } else {
-    const k = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
-    G.aim += k * 3.8 * dt;
-    fireWant = inp.fire || keys.has('KeyF') || keys.has('ArrowUp') || keys.has('KeyW');
-  }
-  const turn = (demo ? 5 : 11) * dt, da = angDiff(G.aim, G.angle);
+  const k = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
+  G.aim += k * 3.8 * dt;
+  const fireWant = inp.fire || keys.has('KeyF') || keys.has('ArrowUp') || keys.has('KeyW');
+  const turn = 11 * dt, da = angDiff(G.aim, G.angle);
   G.angle += Math.max(-turn, Math.min(turn, da));
 
   /* temporizadores */
   G.inv = Math.max(0, G.inv - dt); G.shake = Math.max(0, G.shake - dt * 30); G.flash = Math.max(0, G.flash - dt);
   const wasOff = G.offT > 0;
   G.offT = Math.max(0, G.offT - dt);
-  if (wasOff && G.offT === 0 && !demo) say('Sistemas restaurados.');
+  if (wasOff && G.offT === 0) say('Sistemas restaurados.');
   const on = G.offT <= 0;
   G.fieldT = Math.max(0, G.fieldT - dt); G.fieldCd = Math.max(0, G.fieldCd - dt);
   if (!on) G.fieldT = 0;
@@ -553,7 +538,7 @@ function update(dt) {
   G.satA += dt * 3.2;
 
   /* raio trator */
-  const wantT = !demo && (inp.mouseT || inp.btnT || keys.has('Space'));
+  const wantT = (inp.mouseT || inp.btnT || keys.has('Space'));
   let active = false;
   if (on && wantT && !G.tractorLock && G.energy > 0) {
     active = true; G.energy = Math.max(0, G.energy - 28 * dt);
@@ -571,17 +556,15 @@ function update(dt) {
   /* surgimento */
   G.nextAst -= dt;
   if (G.nextAst <= 0) {
-    if (G.ast.length < (demo ? 5 : 6 + Math.min(10, G.t / 25))) spawnAst();
+    if (G.ast.length < 6 + Math.min(10, G.t / 25)) spawnAst();
     G.nextAst = Math.max(.6, 2 / (1 + G.t / 80)) * rnd(.7, 1.2);
   }
-  if (!demo) {
-    G.nextDeb -= dt;
-    if (G.nextDeb <= 0) { if (G.deb.length < 3) spawnDeb(); G.nextDeb = rnd(7, 12); }
-    G.nextPir -= dt;
-    if (G.nextPir <= 3 && !G.pirWarn) { G.pirWarn = true; say('Atenção! Piratas espaciais se aproximando!', 'warn'); }
-    if (G.nextPir <= 0) { spawnPirate(); G.nextPir = rnd(40, 65); G.pirWarn = false; }
-    if (!G.bh) { G.nextBh -= dt; if (G.nextBh <= 0) spawnBH(); }
-  }
+  G.nextDeb -= dt;
+  if (G.nextDeb <= 0) { if (G.deb.length < 3) spawnDeb(); G.nextDeb = rnd(7, 12); }
+  G.nextPir -= dt;
+  if (G.nextPir <= 3 && !G.pirWarn) { G.pirWarn = true; say('Atenção! Piratas espaciais se aproximando!', 'warn'); }
+  if (G.nextPir <= 0) { spawnPirate(); G.nextPir = rnd(40, 65); G.pirWarn = false; }
+  if (!G.bh) { G.nextBh -= dt; if (G.nextBh <= 0) spawnBH(); }
 
   /* movimento */
   for (const a of G.ast) { grav(a, 95, dt); a.x += a.vx * dt; a.y += a.vy * dt; a.rot += a.vr * dt; }
@@ -663,7 +646,7 @@ function update(dt) {
     if (G.fieldT > 0 && on && d < FR + o.r) { killObj(o, false, true); continue; }
     if (G.up.shield > 0 && on && d < SHR + o.r) { killObj(o, false, true); continue; }
     if (G.up.sat > 0 && on && Math.hypot(o.x - sx, o.y - sy) < o.r + 10 * S) { killObj(o, false, true); continue; }
-    if (G.inv <= 0 && d < o.r + SHIP * .8) { killObj(o, false, false); hurt(); if (mode !== 'play' && !demo) return; }
+    if (G.inv <= 0 && d < o.r + SHIP * .8) { killObj(o, false, false); hurt(); if (mode !== 'play') return; }
   }
   for (const d of G.deb) {
     if (d.dead) continue;
@@ -890,7 +873,7 @@ function draw() {
   }
 
   /* mira a laser */
-  if (mode === 'play' && !G.demo) {
+  if (mode === 'play') {
     ctx.save(); ctx.setLineDash([2 * S, 10 * S]); ctx.strokeStyle = hexA(C.cyan, .3); ctx.lineWidth = 1.4 * S;
     ctx.beginPath(); ctx.moveTo(cx + Math.cos(G.angle) * SHIP * 2.2, cy + Math.sin(G.angle) * SHIP * 2.2);
     ctx.lineTo(cx + Math.cos(G.angle) * Math.hypot(W, H) * .6, cy + Math.sin(G.angle) * Math.hypot(W, H) * .6); ctx.stroke();
@@ -954,7 +937,6 @@ const fmtTime = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padSt
 const hintT = touchUI ? 'Segure' : 'Botão direito ou Espaço', hintF = touchUI ? 'Toque' : 'E ou Q';
 
 function hud() {
-  if (G.demo) return;
   setTxt(el.score, String(G.score)); setTxt(el.time, fmtTime(G.t)); setTxt(el.best, String(Math.max(best, G.score)));
   pips.forEach((p, i) => { const on = i < G.lives; if (p._on !== on) { p._on = on; p.classList.toggle('off', !on); } });
   repSegs.forEach((s, i) => { const on = i < G.repair; if (s._on !== on) { s._on = on; s.classList.toggle('on', on); } });
@@ -991,7 +973,7 @@ function showOv(k) {
   if (k) { const b = ov[k].querySelector('button.primary'); setTimeout(() => { if (b) b.focus({ preventScroll: true }); }, 30); }
 }
 function startGame() {
-  initAudio(); newGame(false); mode = 'play'; showOv(null);
+  initAudio(); newGame(); mode = 'play'; showOv(null);
   inp.fire = inp.mouseT = inp.btnT = false; keys.clear();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   setTimeout(() => { if (mode === 'play') say(touchUI ? 'Base chamando. Arraste para mirar e atire nos asteroides.' : 'Base chamando. Mire com o mouse e atire nos asteroides.'); }, 500);
@@ -1015,7 +997,7 @@ function togglePause() {
 /* ---------- entrada ---------- */
 function aimAt(e) {
   const r = cv.getBoundingClientRect();
-  if (mode === 'play' && G && !G.demo) G.aim = Math.atan2(e.clientY - r.top - cy, e.clientX - r.left - cx);
+  if (mode === 'play' && G) G.aim = Math.atan2(e.clientY - r.top - cy, e.clientX - r.left - cx);
 }
 function ptr(e) { aimAt(e); inp.fire = (e.buttons & 1) === 1; inp.mouseT = (e.buttons & 2) === 2; }
 cv.addEventListener('pointerdown', e => { initAudio(); try { cv.setPointerCapture(e.pointerId); } catch (x) {} ptr(e); e.preventDefault(); });
@@ -1121,7 +1103,7 @@ function drawBackdrop(dt) {
 }
 
 /* ---------- laço principal ---------- */
-newGame(true);
+newGame(); // estado inicial; uma partida nova é criada em startGame()
 showOv('menu');
 let last = performance.now(), slow = 0;
 function frame(now) {

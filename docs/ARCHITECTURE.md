@@ -24,7 +24,7 @@ Cada seção é marcada por um comentário `/* ---------- nome ---------- */`.
 ## Modos e estado
 
 - `mode` pode ser `menu`, `play`, `paused` ou `over`.
-- No menu, `G.demo` é verdadeiro: a nave mira e atira sozinha em asteroides, só para dar vida ao fundo.
+- No menu e no fim de jogo não há simulação: só o fundo espacial animado (`drawBackdrop`), com sol e dois planetas. `update()` e `draw()` rodam apenas em `play` (e `draw()` também em `paused`).
 - Objetos ficam em listas: `G.ast` (asteroides), `G.frag` (fragmentos), `G.deb` (escombros), `G.pir` (piratas), `G.bul` (tiros), `G.par` (partículas) e `G.pop` (textos flutuantes). Cada objeto tem um campo `k` com o tipo e `dead` para remoção no fim do quadro.
 - `G.bh` guarda o buraco negro atual, com os estados `warn`, `on` e `end`.
 
