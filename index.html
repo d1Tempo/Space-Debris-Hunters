@@ -233,9 +233,16 @@ body[data-crt="off"] .crt{display:none}
  */
 (() => {
 'use strict';
+// Aleatoriedade: com ?seed=123 na URL os sorteios se repetem na mesma ordem, o que ajuda a reproduzir bugs.
+// (Repete a sequência de sorteios, não o tempo real de cada quadro.)
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+const seedParam = +new URLSearchParams(location.search).get('seed') || 0;
+const rand = seedParam ? mulberry32(seedParam) : Math.random;
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d'), stage = $('stage'), app = $('app');
-const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[(Math.random() * a.length) | 0];
+const TAU = Math.PI * 2, rnd = (a, b) => a + rand() * (b - a), pick = a => a[(rand() * a.length) | 0];
 const cssv = getComputedStyle(document.documentElement);
 const col = n => cssv.getPropertyValue(n).trim();
 const C = { cyan: col('--cyan'), amber: col('--amber'), red: col('--red'), violet: col('--violet'), rock: col('--rock'), ink: col('--ink'), line: col('--line'), pink: col('--pink') };
@@ -280,8 +287,8 @@ best = +store.get('sdh-best', 0) || 0;
 const bgCv = $('bg'), bctx = bgCv.getContext('2d'), skyCv = $('bgSky');
 let bgSun = { x: 0, y: 0, r: 40 }, bgT = 0, bgU = 600, bgAcc = 0, bgDirty = true;
 // Estrelas em coordenadas relativas (0 a 1): não mudam quando a janela é redimensionada.
-const BG_STARS = Array.from({ length: 700 }, () => { const b = Math.random(); return {
-  x: Math.random(), y: Math.random(), a: rnd(.55, 1), c: Math.random() < .5 ? '#eef6ff' : '#bfe0ff',
+const BG_STARS = Array.from({ length: 700 }, () => { const b = rand(); return {
+  x: rand(), y: rand(), a: rnd(.55, 1), c: rand() < .5 ? '#eef6ff' : '#bfe0ff',
   r: b > .985 ? rnd(1.8, 2.4) : b > .9 ? rnd(1.2, 1.7) : rnd(.45, 1) }; });
 // Planetas: k = raio relativo, period = segundos para cruzar a tela, phase = posição inicial (0 a 1),
 // dy = deslocamento vertical em raios (mantém o lado verde-água virado para o sol).
@@ -351,7 +358,7 @@ function initAudio() {
   if (AC && !noiseBuf) {
     noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
     const d = noiseBuf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < d.length; i++) d[i] = rand() * 2 - 1;
   }
 }
 function tone(f1, f2, dur, type, vol, delay) {
@@ -410,7 +417,7 @@ const keys = new Set();
 const resetInput = () => { inp.fire = inp.mouseT = inp.btnT = false; keys.clear(); };
 const blurActive = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); };
 function stopSpeech() { try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {} }
-const stars = Array.from({ length: 110 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random(), p: Math.random() * TAU, t: Math.random() < .78 ? 0 : (Math.random() < .5 ? 1 : 2) }));
+const stars = Array.from({ length: 110 }, () => ({ x: rand(), y: rand(), z: rand(), p: rand() * TAU, t: rand() < .78 ? 0 : (rand() < .5 ? 1 : 2) }));
 const STAR_COL = ['#cfe0ff', '#8feaff', '#ffa6ec'];
 
 function newGame() {
@@ -423,7 +430,7 @@ function newGame() {
 
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; };
 function edgePoint(m) {
-  const s = (Math.random() * 4) | 0;
+  const s = (rand() * 4) | 0;
   if (s === 0) return { x: rnd(0, W), y: -m };
   if (s === 1) return { x: W + m, y: rnd(0, H) };
   if (s === 2) return { x: rnd(0, W), y: H + m };
@@ -436,14 +443,14 @@ function spawnAst() {
   const tx = cx + rnd(-.35, .35) * W, ty = cy + rnd(-.35, .35) * H;
   const a = Math.atan2(ty - p.y, tx - p.x);
   const sp = rnd(45, 95) * S * (1 + Math.min(G.t, 300) / 150);
-  const n = 9 + ((Math.random() * 3) | 0);
+  const n = 9 + ((rand() * 3) | 0);
   const o = { k: 'ast', x: p.x, y: p.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: rnd(20, 32) * S, rot: rnd(0, TAU), vr: rnd(-1.2, 1.2),
     shape: Array.from({ length: n }, () => rnd(.78, 1.14)),
-    fc: Array.from({ length: 3 }, () => { const i = (Math.random() * n) | 0; return [i, (i + 3 + ((Math.random() * 3) | 0)) % n]; }), dead: false };
+    fc: Array.from({ length: 3 }, () => { const i = (rand() * n) | 0; return [i, (i + 3 + ((rand() * 3) | 0)) % n]; }), dead: false };
   G.ast.push(o); return o;
 }
 function spawnFrags(a) {
-  const n = 3 + ((Math.random() * 3) | 0);
+  const n = 3 + ((rand() * 3) | 0);
   for (let i = 0; i < n; i++) {
     const ang = rnd(0, TAU), sp = rnd(70, 170) * S;
     G.frag.push({ k: 'frag', x: a.x, y: a.y, vx: a.vx * .5 + Math.cos(ang) * sp, vy: a.vy * .5 + Math.sin(ang) * sp,
@@ -460,7 +467,7 @@ function spawnDeb() {
   if (!G.hints.deb) { G.hints.deb = true; say(touchUI ? 'Escombros à vista. Segure o botão do raio trator para recolher.' : 'Escombros à vista. Segure o botão direito ou Espaço para recolher.'); }
 }
 function spawnPirate() {
-  const side = Math.random() < .5 ? -1 : 1;
+  const side = rand() < .5 ? -1 : 1;
   G.pir.push({ k: 'pir', x: side < 0 ? -30 * S : W + 30 * S, y: rnd(.15, .85) * H, vx: 0, vy: 0, r: 15 * S, hp: CFG.pirate.hp, carried: 0, state: 'hunt',
     ph: rnd(0, TAU), dir: -side, heading: 0, age: 0, hit: 0, dead: false });
   if (!G.deb.length) spawnDebAt(rnd(.3, .7) * W, rnd(.3, .7) * H);

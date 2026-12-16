@@ -28,9 +28,19 @@ python3 -m http.server 8000
 - **Balanceamento:** ao mudar um número, informe o valor antes e depois e o motivo. As constantes estão listadas em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Monetização:** os NFTs do design original foram descartados. Outras formas (anúncios, compras no app) ainda não foram decididas; combine antes numa issue.
 
-## Teste manual antes de enviar
+## Testes
 
-Ainda não há testes automatizados. Antes de abrir o pull request, jogue pelo menos uma partida de 3 minutos e confira:
+**Automático:** o teste de fumaça abre o jogo num Chromium sem interface, joga alguns segundos e confere que não há erro de script, que só um cartão (menu, pausa ou fim) aparece por vez e que pausar, continuar e redimensionar funcionam. Está configurado para rodar em cada pull request (GitHub Actions).
+
+```bash
+pip install playwright && playwright install chromium
+python3 tests/smoke.py          # cerca de 20 s
+python3 tests/smoke.py --full   # espera o fim de jogo (até 3 min)
+```
+
+**Reproduzir um bug:** abra o jogo com `?seed=123` no final do endereço. Os sorteios (asteroides, escombros, upgrades) passam a seguir sempre a mesma ordem.
+
+**Manual, antes de enviar:** o teste automático não substitui jogar. Jogue pelo menos uma partida de 3 minutos e confira:
 
 - [ ] A tela abre sem erros no console do navegador.
 - [ ] Mirar e atirar funcionam com mouse e com toque.
