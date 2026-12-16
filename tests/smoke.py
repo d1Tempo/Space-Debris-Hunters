@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Teste de fumaça do Space Debris Hunters.
 
-Abre index.html num Chromium sem interface e confere o essencial:
+Serve a pasta por HTTP local, abre index.html num Chromium sem interface e confere o essencial:
   - nenhum erro de script;
   - só um cartão (menu, pausa ou fim de jogo) visível por vez;
   - iniciar, jogar, pausar, continuar e redimensionar funcionam.
@@ -10,10 +10,16 @@ Uso:   python3 tests/smoke.py            (cerca de 20 s)
        python3 tests/smoke.py --full     (espera o fim de jogo, até 3 min)
 Requer: pip install playwright && playwright install chromium
 """
-import math, pathlib, sys
+import functools, http.server, math, pathlib, sys, threading
 from playwright.sync_api import sync_playwright
 
-URL = (pathlib.Path(__file__).resolve().parent.parent / "index.html").as_uri()
+RAIZ = pathlib.Path(__file__).resolve().parent.parent
+# Serve o jogo por HTTP local (como no GitHub Pages): fontes e política de segurança se comportam como em produção.
+class _Quieto(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args): pass
+_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(_Quieto, directory=str(RAIZ)))
+threading.Thread(target=_srv.serve_forever, daemon=True).start()
+URL = f"http://127.0.0.1:{_srv.server_address[1]}/index.html"
 FULL = "--full" in sys.argv
 falhas = []
 
@@ -29,11 +35,15 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={"width": 1100, "height": 700})
     erros = []
     pg.on("pageerror", lambda e: erros.append(str(e)))
-    # fontes do Google podem estar bloqueadas em CI: não contam como erro do jogo
-    pg.on("console", lambda m: m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and erros.append(m.text))
+    pg.on("console", lambda m: m.type in ("error", "warning") and erros.append(m.text))
+    pg.on("requestfailed", lambda r: erros.append("falhou: " + r.url))
     pg.goto(URL); pg.wait_for_timeout(1200)
 
     confere(cartoes(pg) == ["ovMenu"], "menu: só o cartão do menu aparece")
+    fontes = pg.evaluate("[...document.fonts].filter(f => f.status === 'loaded').length")
+    confere(fontes >= 3, f"fontes locais carregaram ({fontes} faces)")
+    externas = pg.evaluate("performance.getEntriesByType('resource').map(e => e.name).filter(n => !n.startsWith(location.origin))")
+    confere(not externas, "nenhuma requisição para fora do site" + ("" if not externas else ": " + ", ".join(externas)))
     confere(pg.get_attribute("#app", "data-mode") == "menu", "menu: data-mode = menu")
     confere(pg.evaluate("getComputedStyle(document.getElementById('bg').parentElement).display") == "block", "menu: fundo espacial visível")
 

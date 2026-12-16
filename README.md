@@ -58,3 +58,7 @@ Leia o [CONTRIBUTING.md](CONTRIBUTING.md). Um bom começo é abrir o [ROADMAP](d
 ## Licença
 
 Ainda não definida pelo autor. Até que um arquivo `LICENSE` seja adicionado, todos os direitos permanecem com o autor do projeto.
+
+## Licenças de terceiros
+
+As fontes Orbitron, Chakra Petch e IBM Plex Mono ficam na pasta `fonts/` e são distribuídas sob a SIL Open Font License 1.1. Os textos das licenças estão em `fonts/LICENSE-*.txt`.
