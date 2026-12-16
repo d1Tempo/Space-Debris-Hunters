@@ -200,6 +200,37 @@ body[data-crt="off"] .crt{display:none}
 </div>
 
 <script>
+/*
+ * SPACE DEBRIS HUNTERS: jogo de arcade em um único arquivo (HTML + CSS + JS, sem dependências).
+ *
+ * MAPA DO ARQUIVO (procure pelos títulos "/* ---------- ... ---------- *\/")
+ *   CFG ............ todos os números de balanceamento (tempos, danos, pontos, raios). Mexa aqui primeiro.
+ *   fundo espacial . céu, sol e planetas das telas de menu e fim de jogo (canvas #bgSky e #bg)
+ *   tamanho e grade  resize(), escala S, grade do radar pré-renderizada
+ *   áudio .......... sons sintetizados (Web Audio) e voz (speechSynthesis)
+ *   estado ......... G (a partida), mode, entradas
+ *   criação ........ spawn*() de asteroides, escombros, piratas e buraco negro
+ *   física ......... update(dt): mira, temporizadores, movimento, colisões, limpeza
+ *   desenho ........ draw(): traço de néon, radar, objetos, efeitos
+ *   HUD ............ hud(): placar, casco, upgrades e botões (só mexe no DOM quando algo muda)
+ *   fluxo e entrada  startGame/gameOver/togglePause, mouse, toque e teclado
+ *   laço principal . frame(): escolhe o que desenhar conforme o modo
+ *
+ * MODOS (variável mode): 'menu' -> 'play' <-> 'paused' -> 'over' -> 'play'
+ *   menu e over: só o fundo espacial é animado. play: update + draw + hud. paused: um quadro parado.
+ *
+ * ESTADO DA PARTIDA (G, criado por newGame()):
+ *   Listas de objetos: G.ast (asteroides), G.frag (fragmentos), G.deb (escombros), G.pir (piratas),
+ *   G.bul (tiros), G.par (partículas), G.pop (textos flutuantes), G.rings (ondas de choque).
+ *   Cada objeto tem x, y (pixels), vx, vy (pixels/s), r (raio), k (tipo) e dead (remover ao fim do quadro).
+ *   G.bh é o buraco negro atual (estados 'warn' -> 'on' -> 'end') ou null.
+ *   G.up guarda os upgrades ativos (tempo restante em segundos; mg é verdadeiro/falso).
+ *
+ * UNIDADES: distâncias em pixels CSS multiplicadas pela escala S (0,75 a 1,5, conforme o tamanho da tela);
+ *   tempos em segundos; ângulos em radianos. A nave fica fixa no centro (cx, cy).
+ *
+ * TESTE: python3 tests/smoke.py (abre o jogo no Chromium, joga alguns segundos e confere os cartões).
+ */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -212,8 +243,36 @@ const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: r
 const touchUI = window.matchMedia && matchMedia('(hover: none)').matches;
 const hexA = (h, a) => { const n = parseInt(h.slice(1), 16); return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; };
 
+/* ---------- balanceamento ---------- */
+// Distâncias em pixels (multiplicadas por S), tempos em segundos. O HUD tem 3 ícones de casco e 5
+// segmentos de reparo no HTML: se mudar lives ou repairEvery, ajuste o HTML também.
+const CFG = {
+  ship: 16,                       // raio da nave
+  gravityRadius: 206.25,          // campo gravitacional permanente: desvia asteroides, atrai escombros
+  fieldRadius: 150,               // campo de força (habilidade): destrói o que entrar
+  tractorRadius: 210,             // alcance do raio trator
+  blackHoleRadius: 290,           // alcance de sucção do buraco negro
+  pull: { ast: 95, frag: 85, deb: 170 },   // intensidade da gravidade sobre cada tipo
+  lives: 3, repairEvery: 5,       // cascos iniciais e escombros necessários para reparar 1 casco
+  invulnerable: 1.6,              // segundos sem dano depois de ser atingido
+  field: { duration: 3, cooldown: 30 },
+  tractor: { max: 100, drain: 28, recharge: 14, rechargeOff: 6, relock: 30 },  // energia por segundo
+  fireCd: { normal: .33, machineGun: .11 },
+  upgrade: { shield: 5, pierce: 12, shotgun: 12, sat: 10 },                     // duração em segundos
+  debris: { first: 4, every: [7, 12], max: 3 },
+  pirate: { first: 24, every: [40, 65], warn: 3, hp: 3 },
+  blackHole: { first: 40, every: [45, 70], warn: 3, grow: .35, active: 2.5, end: .6, systemsOff: 10 },
+  score: { ast: 3, frag: 1, pirate: 10, debris: 1 }
+};
+
+/* ---------- armazenamento local (nunca derruba o jogo se estiver bloqueado) ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+
 let best = 0;
-try { best = +localStorage.getItem('sdh-best') || 0; } catch (e) {}
+best = +store.get('sdh-best', 0) || 0;
 
 /* ---------- fundo espacial: estado ---------- */
 // Duas camadas: #bgSky (céu e estrelas, desenhado uma vez em resolução cheia) e #bg (sol e planetas,
@@ -275,7 +334,7 @@ function resize() {
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   S = Math.max(.75, Math.min(1.5, Math.min(W, H) / 720));
   cx = W / 2; cy = H / 2;
-  SHIP = 16 * S; GR = 206.25 * S; FR = 150 * S; TR = 210 * S; BHR = 290 * S; SHR = SHIP * 2.1;
+  SHIP = CFG.ship * S; GR = CFG.gravityRadius * S; FR = CFG.fieldRadius * S; TR = CFG.tractorRadius * S; BHR = CFG.blackHoleRadius * S; SHR = SHIP * 2.1;
   buildGrid();
   buildBackdrop();
   needFrame = true;
@@ -348,15 +407,18 @@ const UP = {
 let G = null, mode = 'menu', clk = 0;
 const inp = { fire: false, mouseT: false, btnT: false };
 const keys = new Set();
+const resetInput = () => { inp.fire = inp.mouseT = inp.btnT = false; keys.clear(); };
+const blurActive = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); };
+function stopSpeech() { try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {} }
 const stars = Array.from({ length: 110 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random(), p: Math.random() * TAU, t: Math.random() < .78 ? 0 : (Math.random() < .5 ? 1 : 2) }));
 const STAR_COL = ['#cfe0ff', '#8feaff', '#ffa6ec'];
 
 function newGame() {
-  G = { t: 0, score: 0, lives: 3, angle: -Math.PI / 2, aim: -Math.PI / 2, inv: 0, shake: 0, flash: 0,
-    fireCd: 0, energy: 100, repair: 0, tractorOn: false, tractorLock: false, fieldT: 0, fieldCd: 0, offT: 0,
+  G = { t: 0, score: 0, lives: CFG.lives, angle: -Math.PI / 2, aim: -Math.PI / 2, inv: 0, shake: 0, flash: 0,
+    fireCd: 0, energy: CFG.tractor.max, repair: 0, tractorOn: false, tractorLock: false, fieldT: 0, fieldCd: 0, offT: 0,
     up: { shield: 0, mg: false, pierce: 0, shotgun: 0, sat: 0 }, satA: 0,
     ast: [], frag: [], deb: [], bul: [], pir: [], par: [], pop: [], rings: [], bh: null,
-    nextAst: .3, nextDeb: 4, nextPir: 24, nextBh: 40, pirWarn: false, hints: {}, lastMile: 0, recMsg: false };
+    nextAst: .3, nextDeb: CFG.debris.first, nextPir: CFG.pirate.first, nextBh: CFG.blackHole.first, pirWarn: false, hints: {}, lastMile: 0, recMsg: false };
 }
 
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; };
@@ -388,19 +450,18 @@ function spawnFrags(a) {
       r: rnd(6, 9) * S, rot: rnd(0, TAU), vr: rnd(-4, 4), shape: Array.from({ length: 6 }, () => rnd(.7, 1.15)), dead: false });
   }
 }
-function spawnDebAt(x, y, sp) {
-  const a = rnd(0, TAU), s = sp || rnd(20, 45) * S;
-  G.deb.push({ k: 'deb', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: 11 * S, rot: rnd(0, TAU), vr: rnd(-1, 1), dead: false });
+function pushDeb(x, y, ang, speed) {
+  G.deb.push({ k: 'deb', x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, r: 11 * S, rot: rnd(0, TAU), vr: rnd(-1, 1), dead: false });
 }
+function spawnDebAt(x, y, sp) { pushDeb(x, y, rnd(0, TAU), sp || rnd(20, 45) * S); }
 function spawnDeb() {
   const p = edgePoint(30 * S);
-  const a = Math.atan2(cy + rnd(-.25, .25) * H - p.y, cx + rnd(-.25, .25) * W - p.x), s = rnd(25, 50) * S;
-  G.deb.push({ k: 'deb', x: p.x, y: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: 11 * S, rot: rnd(0, TAU), vr: rnd(-1, 1), dead: false });
+  pushDeb(p.x, p.y, Math.atan2(cy + rnd(-.25, .25) * H - p.y, cx + rnd(-.25, .25) * W - p.x), rnd(25, 50) * S);
   if (!G.hints.deb) { G.hints.deb = true; say(touchUI ? 'Escombros à vista. Segure o botão do raio trator para recolher.' : 'Escombros à vista. Segure o botão direito ou Espaço para recolher.'); }
 }
 function spawnPirate() {
   const side = Math.random() < .5 ? -1 : 1;
-  G.pir.push({ k: 'pir', x: side < 0 ? -30 * S : W + 30 * S, y: rnd(.15, .85) * H, vx: 0, vy: 0, r: 15 * S, hp: 3, carried: 0, state: 'hunt',
+  G.pir.push({ k: 'pir', x: side < 0 ? -30 * S : W + 30 * S, y: rnd(.15, .85) * H, vx: 0, vy: 0, r: 15 * S, hp: CFG.pirate.hp, carried: 0, state: 'hunt',
     ph: rnd(0, TAU), dir: -side, heading: 0, age: 0, hit: 0, dead: false });
   if (!G.deb.length) spawnDebAt(rnd(.3, .7) * W, rnd(.3, .7) * H);
 }
@@ -423,7 +484,7 @@ function bhSpot() {
 }
 function spawnBH() {
   const p = bhSpot();
-  G.bh = { x: p.x, y: p.y, state: 'warn', t: 3, life: 0 };
+  G.bh = { x: p.x, y: p.y, state: 'warn', t: CFG.blackHole.warn, life: 0 };
   say('Alerta! Anomalia gravitacional detectada!', 'warn'); sfx('alarm');
 }
 
@@ -447,31 +508,31 @@ function addScore(n, x, y, color) {
 function killObj(o, split, award) {
   if (o.dead) return;
   o.dead = true;
-  if (o.k === 'ast') { boom(o.x, o.y, o.r, C.rock); sfx('boom'); if (award) addScore(3, o.x, o.y); if (split) spawnFrags(o); }
-  else if (o.k === 'frag') { boom(o.x, o.y, o.r, C.rock, 8); sfx('tick'); if (award) addScore(1, o.x, o.y); }
+  if (o.k === 'ast') { boom(o.x, o.y, o.r, C.rock); sfx('boom'); if (award) addScore(CFG.score.ast, o.x, o.y); if (split) spawnFrags(o); }
+  else if (o.k === 'frag') { boom(o.x, o.y, o.r, C.rock, 8); sfx('tick'); if (award) addScore(CFG.score.frag, o.x, o.y); }
   else if (o.k === 'pir') {
     boom(o.x, o.y, o.r, C.red, 22); sfx('boom');
-    if (award) addScore(10, o.x, o.y, C.red);
+    if (award) addScore(CFG.score.pirate, o.x, o.y, C.red);
     const n = 1 + o.carried;
     for (let i = 0; i < n; i++) spawnDebAt(o.x + rnd(-12, 12) * S, o.y + rnd(-12, 12) * S, rnd(10, 30) * S);
   }
 }
 function giveUpgrade() {
   const k = pick(Object.keys(UP));
-  if (k === 'shield') G.up.shield = 5;
+  if (k === 'shield') G.up.shield = CFG.upgrade.shield;
   else if (k === 'mg') G.up.mg = true;
-  else if (k === 'pierce') G.up.pierce = 12;
-  else if (k === 'shotgun') G.up.shotgun = 12;
-  else G.up.sat = 10;
+  else if (k === 'pierce') G.up.pierce = CFG.upgrade.pierce;
+  else if (k === 'shotgun') G.up.shotgun = CFG.upgrade.shotgun;
+  else G.up.sat = CFG.upgrade.sat;
   G.pop.push({ x: cx, y: cy - SHIP * 3.4, txt: UP[k].n, t: 1.4, c: UP[k].c });
 }
 function collect(d) {
-  d.dead = true; addScore(1, d.x, d.y, C.amber); giveUpgrade(); sfx('pickup');
+  d.dead = true; addScore(CFG.score.debris, d.x, d.y, C.amber); giveUpgrade(); sfx('pickup');
   boom(d.x, d.y, d.r, C.amber, 10);
   G.repair++;
-  if (G.repair >= 5) {
+  if (G.repair >= CFG.repairEvery) {
     G.repair = 0;
-    if (G.lives < 3) {
+    if (G.lives < CFG.lives) {
       G.lives++;
       G.pop.push({ x: cx, y: cy - SHIP * 5, txt: 'Casco reparado', t: 1.6, c: C.cyan });
       sfx('pickup');
@@ -481,14 +542,14 @@ function collect(d) {
 }
 function hurt() {
   if (G.inv > 0) return;
-  G.lives--; G.inv = 1.6; G.shake = 16; G.flash = .35; sfx('hurt');
+  G.lives--; G.inv = CFG.invulnerable; G.shake = 16; G.flash = .35; sfx('hurt');
   if (G.up.mg) { G.up.mg = false; G.pop.push({ x: cx, y: cy - SHIP * 3.4, txt: 'Metralhadora perdida', t: 1.4, c: C.red }); }
   if (G.lives <= 0) { gameOver(); return; }
   if (G.lives === 1) say('Casco crítico! Cuidado!', 'warn');
 }
 function activateField() {
   if (mode !== 'play' || G.offT > 0 || G.fieldCd > 0) return;
-  G.fieldT = 3; G.fieldCd = 30; sfx('field');
+  G.fieldT = CFG.field.duration; G.fieldCd = CFG.field.cooldown; sfx('field');
 }
 
 /* ---------- mensagens da base ---------- */
@@ -519,6 +580,11 @@ function shoot() {
   sfx('shoot');
 }
 
+// Move uma lista de objetos soltos (asteroides, fragmentos): gravidade da nave, deslocamento e rotação.
+function drift(list, pull, dt) {
+  for (const o of list) { grav(o, pull, dt); o.x += o.vx * dt; o.y += o.vy * dt; o.rot += o.vr * dt; }
+}
+
 function update(dt) {
   G.t += dt;
 
@@ -545,17 +611,17 @@ function update(dt) {
   const wantT = (inp.mouseT || inp.btnT || keys.has('Space'));
   let active = false;
   if (on && wantT && !G.tractorLock && G.energy > 0) {
-    active = true; G.energy = Math.max(0, G.energy - 28 * dt);
+    active = true; G.energy = Math.max(0, G.energy - CFG.tractor.drain * dt);
     if (G.energy <= 0) { G.tractorLock = true; active = false; }
   } else {
-    G.energy = Math.min(100, G.energy + (on ? 14 : 6) * dt);
-    if (G.tractorLock && G.energy >= 30) G.tractorLock = false;
+    G.energy = Math.min(CFG.tractor.max, G.energy + (on ? CFG.tractor.recharge : CFG.tractor.rechargeOff) * dt);
+    if (G.tractorLock && G.energy >= CFG.tractor.relock) G.tractorLock = false;
   }
   G.tractorOn = active;
 
   /* disparo */
   G.fireCd -= dt;
-  if (fireWant && G.fireCd <= 0) { shoot(); G.fireCd = G.up.mg ? .11 : .33; }
+  if (fireWant && G.fireCd <= 0) { shoot(); G.fireCd = G.up.mg ? CFG.fireCd.machineGun : CFG.fireCd.normal; }
 
   /* surgimento */
   G.nextAst -= dt;
@@ -564,17 +630,16 @@ function update(dt) {
     G.nextAst = Math.max(.6, 2 / (1 + G.t / 80)) * rnd(.7, 1.2);
   }
   G.nextDeb -= dt;
-  if (G.nextDeb <= 0) { if (G.deb.length < 3) spawnDeb(); G.nextDeb = rnd(7, 12); }
+  if (G.nextDeb <= 0) { if (G.deb.length < CFG.debris.max) spawnDeb(); G.nextDeb = rnd(...CFG.debris.every); }
   G.nextPir -= dt;
-  if (G.nextPir <= 3 && !G.pirWarn) { G.pirWarn = true; say('Atenção! Piratas espaciais se aproximando!', 'warn'); }
-  if (G.nextPir <= 0) { spawnPirate(); G.nextPir = rnd(40, 65); G.pirWarn = false; }
+  if (G.nextPir <= CFG.pirate.warn && !G.pirWarn) { G.pirWarn = true; say('Atenção! Piratas espaciais se aproximando!', 'warn'); }
+  if (G.nextPir <= 0) { spawnPirate(); G.nextPir = rnd(...CFG.pirate.every); G.pirWarn = false; }
   if (!G.bh) { G.nextBh -= dt; if (G.nextBh <= 0) spawnBH(); }
 
   /* movimento */
-  for (const a of G.ast) { grav(a, 95, dt); a.x += a.vx * dt; a.y += a.vy * dt; a.rot += a.vr * dt; }
-  for (const f of G.frag) { grav(f, 85, dt); f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt; }
+  drift(G.ast, CFG.pull.ast, dt); drift(G.frag, CFG.pull.frag, dt);
   for (const d of G.deb) {
-    grav(d, 170, dt);
+    grav(d, CFG.pull.deb, dt);
     if (G.tractorOn) {
       const dx = cx - d.x, dy = cy - d.y, dist = Math.hypot(dx, dy) || 1;
       if (dist < TR) { const sp = 280 * S, k = Math.min(1, 6 * dt); d.vx += (dx / dist * sp - d.vx) * k; d.vy += (dy / dist * sp - d.vy) * k; }
@@ -605,7 +670,7 @@ function update(dt) {
   if (G.bh) {
     const b = G.bh; b.t -= dt; b.life += dt;
     if (b.state === 'warn' && b.t <= 0) {
-      b.state = 'on'; b.t = 2.5; G.offT = 10; G.fieldT = 0; G.shake = 10;
+      b.state = 'on'; b.t = CFG.blackHole.active; G.offT = CFG.blackHole.systemsOff; G.fieldT = 0; G.shake = 10;
       say('Buraco negro ativo. Sistemas desativados por 10 segundos.', 'warn');
     } else if (b.state === 'on') {
       for (const arr of [G.ast, G.frag, G.deb, G.pir]) for (const o of arr) {
@@ -617,8 +682,8 @@ function update(dt) {
           if (d < 28 * S) { o.dead = true; boom(o.x, o.y, o.r, C.violet, 8); }
         }
       }
-      if (b.t <= 0) { b.state = 'end'; b.t = .6; }
-    } else if (b.state === 'end' && b.t <= 0) { G.bh = null; G.nextBh = rnd(45, 70); }
+      if (b.t <= 0) { b.state = 'end'; b.t = CFG.blackHole.end; }
+    } else if (b.state === 'end' && b.t <= 0) { G.bh = null; G.nextBh = rnd(...CFG.blackHole.every); }
   }
 
   /* projéteis */
@@ -628,7 +693,7 @@ function update(dt) {
     const br = 3 * S;
     for (const arr of [G.ast, G.frag, G.pir]) {
       for (const o of arr) {
-        if (o.dead || b.dead && !b.pierce) continue;
+        if (o.dead || (b.dead && !b.pierce)) continue;
         if (Math.hypot(o.x - b.x, o.y - b.y) < o.r + br) {
           if (b.pierce) { if (b.hit.has(o)) continue; b.hit.add(o); } else b.dead = true;
           if (o.k === 'pir') {
@@ -828,7 +893,7 @@ function draw() {
   if (G.bh) {
     const b = G.bh;
     if (b.state === 'warn') {
-      const prog = 1 - b.t / 3, pulse = .55 + .45 * Math.sin(clk * 12);
+      const prog = 1 - b.t / CFG.blackHole.warn, pulse = .55 + .45 * Math.sin(clk * 12);
       ctx.save();
       ctx.setLineDash([6 * S, 6 * S]); ctx.globalAlpha = .35 + .4 * pulse;
       ctx.beginPath(); ctx.arc(b.x, b.y, BHR * (.25 + .75 * prog), 0, TAU); neon(C.red, 2 * S, false);
@@ -837,7 +902,7 @@ function draw() {
       ctx.font = '800 ' + (18 * S) + 'px Orbitron, Chakra Petch, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(Math.ceil(b.t)), b.x, b.y - 20 * S);
       ctx.restore();
     } else {
-      const grow = b.state === 'end' ? Math.max(0, b.t / .6) : Math.min(1, b.life > 0 ? (b.life - 3) / .35 : 0);
+      const grow = b.state === 'end' ? Math.max(0, b.t / CFG.blackHole.end) : Math.min(1, (b.life - CFG.blackHole.warn) / CFG.blackHole.grow);
       const g1 = Math.max(0, Math.min(1, grow)), core = 26 * S * g1;
       ctx.save();
       ctx.setLineDash([3 * S, 10 * S]); ctx.lineDashOffset = clk * 20; ctx.strokeStyle = 'rgba(161,145,255,.26)'; ctx.lineWidth = 1.2;
@@ -956,14 +1021,14 @@ function hud() {
   }
   setHid(el.offline, !off); if (off) setTxt(el.offT, String(Math.ceil(G.offT)));
   let s, p, ky;
-  if (off) { s = 'off'; p = G.offT / 10; ky = 'Offline'; }
-  else if (G.tractorOn) { s = 'active'; p = G.energy / 100; ky = 'Ativo'; }
-  else if (G.tractorLock) { s = 'lock'; p = G.energy / 100; ky = 'Recarregando'; }
-  else { s = 'ready'; p = G.energy / 100; ky = hintT; }
+  if (off) { s = 'off'; p = G.offT / CFG.blackHole.systemsOff; ky = 'Offline'; }
+  else if (G.tractorOn) { s = 'active'; p = G.energy / CFG.tractor.max; ky = 'Ativo'; }
+  else if (G.tractorLock) { s = 'lock'; p = G.energy / CFG.tractor.max; ky = 'Recarregando'; }
+  else { s = 'ready'; p = G.energy / CFG.tractor.max; ky = hintT; }
   el.bT.dataset.s = s; el.bT.style.setProperty('--p', p.toFixed(3)); setTxt(el.kyT, ky);
   if (off) { s = 'off'; p = 0; ky = 'Offline'; }
-  else if (G.fieldT > 0) { s = 'active'; p = G.fieldT / 3; ky = 'Ativo'; }
-  else if (G.fieldCd > 0) { s = 'cool'; p = 1 - G.fieldCd / 30; ky = 'Recarga ' + Math.ceil(G.fieldCd) + 's'; }
+  else if (G.fieldT > 0) { s = 'active'; p = G.fieldT / CFG.field.duration; ky = 'Ativo'; }
+  else if (G.fieldCd > 0) { s = 'cool'; p = 1 - G.fieldCd / CFG.field.cooldown; ky = 'Recarga ' + Math.ceil(G.fieldCd) + 's'; }
   else { s = 'ready'; p = 1; ky = hintF; }
   el.bF.dataset.s = s; el.bF.style.setProperty('--p', p.toFixed(3)); setTxt(el.kyF, ky);
 }
@@ -978,24 +1043,24 @@ function showOv(k) {
 }
 function startGame() {
   initAudio(); newGame(); mode = 'play'; showOv(null);
-  inp.fire = inp.mouseT = inp.btnT = false; keys.clear();
-  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  resetInput();
+  blurActive();
   setTimeout(() => { if (mode === 'play') say(touchUI ? 'Base chamando. Arraste para mirar e atire nos asteroides.' : 'Base chamando. Mire com o mouse e atire nos asteroides.'); }, 500);
 }
 function gameOver() {
   mode = 'over';
   const rec = G.score > best;
-  if (rec) { best = G.score; try { localStorage.setItem('sdh-best', String(best)); } catch (e) {} }
-  inp.fire = inp.mouseT = inp.btnT = false; keys.clear();
+  if (rec) { best = G.score; store.set('sdh-best', String(best)); }
+  resetInput();
   $('fScore').textContent = String(G.score); $('fTime').textContent = fmtTime(G.t); $('fBest').textContent = String(best);
   $('newRec').hidden = !rec; $('menuBest').textContent = String(best);
-  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+  stopSpeech();
   comm.classList.remove('show');
   showOv('over');
 }
 function togglePause() {
-  if (mode === 'play') { mode = 'paused'; needFrame = true; inp.fire = inp.mouseT = inp.btnT = false; keys.clear(); showOv('pause'); }
-  else if (mode === 'paused') { mode = 'play'; showOv(null); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+  if (mode === 'play') { mode = 'paused'; needFrame = true; resetInput(); showOv('pause'); }
+  else if (mode === 'paused') { mode = 'play'; showOv(null); blurActive(); }
 }
 
 /* ---------- entrada ---------- */
@@ -1027,7 +1092,7 @@ addEventListener('keydown', e => {
   keys.add(c);
 });
 addEventListener('keyup', e => { if (mode === 'play' && GAMEKEYS.includes(e.code)) e.preventDefault(); keys.delete(e.code); });
-addEventListener('blur', () => { inp.fire = inp.mouseT = inp.btnT = false; keys.clear(); if (mode === 'play') togglePause(); });
+addEventListener('blur', () => { resetInput(); if (mode === 'play') togglePause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') togglePause(); });
 
 $('bStart').addEventListener('click', startGame);
@@ -1038,19 +1103,19 @@ $('tPause').addEventListener('click', e => { togglePause(); e.currentTarget.blur
 $('tSound').addEventListener('click', e => { soundOn = !soundOn; e.currentTarget.setAttribute('aria-pressed', String(soundOn)); e.currentTarget.blur(); });
 $('tVoice').addEventListener('click', e => {
   voiceOn = !voiceOn; e.currentTarget.setAttribute('aria-pressed', String(voiceOn)); e.currentTarget.blur();
-  if (!voiceOn) { try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (x) {} }
+  if (!voiceOn) { stopSpeech(); }
 });
 
 /* efeito CRT (linhas de varredura e cantos escurecidos), lembrado entre visitas */
 let crtOn = true;
-try { crtOn = localStorage.getItem('sdh-crt') !== 'off'; } catch (e) {}
+crtOn = store.get('sdh-crt', 'on') !== 'off';
 function applyCrt() {
   document.body.dataset.crt = crtOn ? 'on' : 'off';
   document.querySelectorAll('[data-crt]').forEach(b => b.setAttribute('aria-pressed', String(crtOn)));
 }
 document.querySelectorAll('[data-crt]').forEach(b => b.addEventListener('click', () => {
   crtOn = !crtOn;
-  try { localStorage.setItem('sdh-crt', crtOn ? 'on' : 'off'); } catch (e) {}
+  store.set('sdh-crt', crtOn ? 'on' : 'off');
   applyCrt(); b.blur();
 }));
 applyCrt();
