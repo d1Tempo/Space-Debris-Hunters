@@ -11,7 +11,7 @@ Arcade shooter espacial em HTML5. Você é uma nave fixa no centro da tela: gire
 O jogo é um único arquivo, sem dependências e sem etapa de build.
 
 - **Local:** abra o `index.html` no navegador. Se preferir um servidor local: `python3 -m http.server 8000` e acesse `http://localhost:8000`.
-- **Online:** o repositório pode ser publicado com o GitHub Pages (Settings → Pages → Deploy from a branch → `main` / root).
+- **Online:** https://d1tempo.github.io/Space-Debris-Hunters/ (GitHub Pages: Settings → Pages → Deploy from a branch → `main` / root).
 
 ## Como jogar
 
@@ -22,6 +22,7 @@ O jogo é um único arquivo, sem dependências e sem etapa de build.
 | Raio trator | Botão direito ou Espaço | Segurar o botão na tela |
 | Campo de força | E ou Q | Tocar o botão na tela |
 | Pausar | P ou Esc | Botão "Pausar" |
+| Efeito CRT (scanlines) | Botão "Efeito CRT" no menu | Botão "Efeito CRT" no menu |
 
 ## Mecânicas do protótipo
 
