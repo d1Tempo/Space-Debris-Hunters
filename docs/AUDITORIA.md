@@ -107,3 +107,37 @@ Manter tudo em um arquivo facilita abrir e publicar. O custo aparece à medida q
 5. Teste de fumaça com Playwright e GitHub Actions (item 14).
 6. Fontes locais, favicon e metadados (itens 6 e 10).
 7. Alocações e `neon()` em lote (itens 7–9), só se aparecer lentidão em aparelho real.
+
+---
+
+## Status dos ajustes (16/12/2026)
+
+| Item | Situação | Resultado medido ou verificado |
+|---|---|---|
+| 1. Fundo do menu mais leve | Feito | CPU do menu em tela 2x: ~100 % para ~29 %; em tela 1x: 35 % para 19 % |
+| 5. Redimensionamento estável | Feito | Sem reconstrução quando nada mudou; estrelas não "pulam" mais |
+| 2. Código do demo | Feito | 19 usos e 3 variáveis removidos; `ARCHITECTURE.md` atualizado |
+| 3. Pausa sem redesenhar | Feito | 0 quadros desenhados durante 1,5 s pausado (antes: 60 por segundo) |
+| 4. Qualidade adaptativa | Feito | Aparelho de 30 fps estável mantém os brilhos; aparelho lento perde brilho ou DPR |
+| 11–13. `CFG`, cabeçalho, funções repetidas | Feito | Simulação de 200 s sem erro; buraco negro, piratas e sistemas offline funcionam |
+| 14. Testes e CI | Feito | `tests/smoke.py`, GitHub Actions, `?seed=N`, `.editorconfig`. O workflow ainda não foi executado no GitHub |
+| 6 e 10. Fontes locais, favicon, metadados | Feito | Zero requisições externas; 84 KB de fontes; CSP sem rede |
+| 7–9. Alocações, `neon()` em lote, `hypot` | **Não aplicado** | Ver abaixo |
+
+### Por que os itens 7 a 9 não foram aplicados
+
+Implementei e medi com o mesmo cenário (10 asteroides, 4 piratas, 4 escombros, 25 tiros, 80 partículas):
+
+| | `draw` | `update` | Alocação por quadro |
+|---|---|---|---|
+| Antes | 0,33–0,42 ms | 0,10–0,11 ms | 39–43 KB (perfil: 71 KB) |
+| Depois (listas persistentes, halos em sprites, tiros e asteroides em lote) | 0,29–0,34 ms | 0,12 ms | 40–47 KB (perfil: 69 KB) |
+
+A diferença está dentro do ruído da medição. A maior parte da alocação restante vem de números decimais guardados nos objetos (`x`, `y`, `vx`...), que só mudaria com uma estrutura de dados diferente (arrays tipados), uma reescrita grande sem benefício comprovado. Por isso a mudança foi descartada para manter o código simples. Vale reabrir o assunto se um teste em celular real mostrar quedas de fps durante a partida.
+
+### Itens ainda abertos
+- Acessibilidade (descrição do estado para leitores de tela, desligar o flash de dano, controles remapeáveis).
+- Limite de vozes simultâneas no áudio.
+- Separar `index.html` em CSS e módulos JS quando o ranking online ou o app entrarem.
+- Confirmar o desempenho em um celular real, já que as medições deste documento usaram um navegador sem GPU.
+
