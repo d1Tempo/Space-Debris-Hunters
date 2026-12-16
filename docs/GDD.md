@@ -58,7 +58,7 @@ As habilidades podem funcionar simultaneamente se coletadas dentro de suas dura�
 |---|---|---|
 | Nave central com giro de 360° e disparo | Feito | Mouse, teclado e toque |
 | Campo gravitacional permanente | Feito | Atrai asteroides, fragmentos e escombros |
-| Campo de força | Feito | 3 s de duração e 30 s de recarga (valores definidos no protótipo) |
+| Campo de força | Feito | 3 s de duração e 20 s de recarga (valores definidos no protótipo) |
 | Raio trator | Feito | Funciona com barra de energia |
 | Asteroides e fragmentos | Feito | 3 a 5 fragmentos por asteroide |
 | Naves piratas | Feito | Roubam escombros e fogem |

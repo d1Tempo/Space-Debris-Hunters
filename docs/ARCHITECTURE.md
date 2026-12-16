@@ -41,7 +41,7 @@ Valores atuais do protótipo. `S` é a escala da tela (entre 0,75 e 1,5).
 | Escombros necessários para reparar 1 casco | 5 | `collect` |
 | Campo gravitacional (raio) | 206,25 × `S` | `resize` (`GR`) |
 | Força da gravidade: asteroides / fragmentos / escombros | 95 / 85 / 170 | `update` (chamadas de `grav`) |
-| Campo de força: raio, duração, recarga | 150 × `S`, 3 s, 30 s | `resize` (`FR`), `activateField` |
+| Campo de força: raio, duração, recarga | 150 × `S`, 3 s, 20 s | `resize` (`FR`), `activateField` |
 | Raio trator: alcance | 210 × `S` | `resize` (`TR`) |
 | Raio trator: gasto / recarga de energia | 28 /s e 14 /s | `update` |
 | Raio trator: energia mínima para reativar após esgotar | 30 | `update` |
