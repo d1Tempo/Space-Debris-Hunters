@@ -19,12 +19,12 @@ Cada seção é marcada por um comentário `/* ---------- nome ---------- */`.
 | HUD | `hud()` atualiza os elementos HTML (pontos, casco, upgrades ativos, botões de habilidade). |
 | fluxo do jogo | Menu, pausa e fim de jogo (`startGame`, `gameOver`, `togglePause`). |
 | entrada | Eventos de ponteiro (mouse e toque) e teclado. |
-| laço principal | `requestAnimationFrame`, com `dt` limitado a 50 ms. |
+| laço principal | `requestAnimationFrame`, com `dt` limitado a 50 ms. Se a partida ficar lenta, `degrade()` reduz o DPR do canvas e depois desliga os brilhos (`FX`). |
 
 ## Modos e estado
 
 - `mode` pode ser `menu`, `play`, `paused` ou `over`.
-- No menu e no fim de jogo não há simulação: só o fundo espacial animado (`drawBackdrop`), com sol e dois planetas. `update()` e `draw()` rodam apenas em `play` (e `draw()` também em `paused`).
+- No menu e no fim de jogo não há simulação: só o fundo espacial animado (`drawBackdrop`), com sol e dois planetas. `update()` e `draw()` rodam em `play`; em `paused` a cena é desenhada uma única vez (e de novo se a janela for redimensionada).
 - Objetos ficam em listas: `G.ast` (asteroides), `G.frag` (fragmentos), `G.deb` (escombros), `G.pir` (piratas), `G.bul` (tiros), `G.par` (partículas) e `G.pop` (textos flutuantes). Cada objeto tem um campo `k` com o tipo e `dead` para remoção no fim do quadro.
 - `G.bh` guarda o buraco negro atual, com os estados `warn`, `on` e `end`.
 
